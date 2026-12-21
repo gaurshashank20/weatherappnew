@@ -1,5 +1,5 @@
-const GEO_URL = "https://geocoding-api.open-meteo.com/v1/search";
-const WEATHER_URL = "https://api.open-meteo.com/v1/forecast";
+const API_KEY = "f0536c6ef493c347966a6d2f3e856e70";
+const BASE_URL = "https://api.openweathermap.org/data/2.5/weather";
 
 const form = document.getElementById("weather-form");
 const cityInput = document.getElementById("city-input");
@@ -13,48 +13,34 @@ const descEl = document.getElementById("description");
 const humidityEl = document.getElementById("humidity");
 const windEl = document.getElementById("wind");
 
-function mapWeatherCode(code) {
-  if (code === 0) return "Clear sky";
-  if (code <= 3) return "Partly cloudy";
-  if (code <= 48) return "Fog";
-  if (code <= 67) return "Rain";
-  if (code <= 77) return "Snow";
-  if (code <= 82) return "Rain showers";
-  if (code >= 95) return "Thunderstorm";
-  return "Weather update";
-}
+async function fetchWeather(city) {
+  const url = `${BASE_URL}?q=${encodeURIComponent(city)}&appid=${API_KEY}&units=metric`;
+  const response = await fetch(url);
 
-async function fetchOpenMeteoWeather(city) {
-  const geoRes = await fetch(
-    `${GEO_URL}?name=${encodeURIComponent(city)}&count=1&language=en&format=json`
-  );
-  if (!geoRes.ok) throw new Error(`Geocoding failed (${geoRes.status}).`);
-  const geoData = await geoRes.json();
-
-  if (!geoData.results || geoData.results.length === 0) {
-    throw new Error("City not found. Check the spelling and try again.");
+  if (!response.ok) {
+    if (response.status === 401) {
+      throw new Error("API key invalid or not yet activated.");
+    }
+    if (response.status === 404) {
+      throw new Error("City not found. Check the spelling and try again.");
+    }
+    throw new Error(`Request failed (${response.status}).`);
   }
 
-  const place = geoData.results[0];
-  const weatherRes = await fetch(
-    `${WEATHER_URL}?latitude=${place.latitude}&longitude=${place.longitude}` +
-      `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code`
-  );
-  if (!weatherRes.ok) throw new Error(`Weather request failed (${weatherRes.status}).`);
-  const weatherData = await weatherRes.json();
-
-  return { place, current: weatherData.current };
+  return response.json();
 }
 
-function renderOpenMeteoWeather({ place, current }) {
-  cityNameEl.textContent = `${place.name}, ${place.country_code || ""}`.trim();
-  tempEl.textContent = `${Math.round(current.temperature_2m)}°C`;
-  descEl.textContent = mapWeatherCode(current.weather_code);
-  humidityEl.textContent = `${current.relative_humidity_2m}%`;
-  windEl.textContent = `${Number(current.wind_speed_10m).toFixed(1)} km/h`;
+function renderWeather(data) {
+  cityNameEl.textContent = `${data.name}, ${data.sys.country}`;
+  tempEl.textContent = `${Math.round(data.main.temp)}°C`;
+  descEl.textContent = data.weather[0].description;
+  humidityEl.textContent = `${data.main.humidity}%`;
+  windEl.textContent = `${(data.wind.speed * 3.6).toFixed(1)} km/h`;
 
-  // Open-Meteo does not return OpenWeatherMap PNG icon URLs, so hide the broken img tag
-  iconEl.classList.add("hidden");
+  const iconCode = data.weather[0].icon;
+  iconEl.src = `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
+  iconEl.alt = data.weather[0].main;
+  iconEl.classList.remove("hidden");
 
   resultEl.classList.remove("hidden");
 }
@@ -68,8 +54,8 @@ form.addEventListener("submit", async (event) => {
   resultEl.classList.add("hidden");
 
   try {
-    const payload = await fetchOpenMeteoWeather(city);
-    renderOpenMeteoWeather(payload);
+    const data = await fetchWeather(city);
+    renderWeather(data);
     statusEl.textContent = "";
   } catch (error) {
     statusEl.textContent = error.message;
