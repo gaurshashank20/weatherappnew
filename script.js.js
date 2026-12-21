@@ -1,0 +1,59 @@
+const API_KEY = "YOUR_OPENWEATHERMAP_API_KEY";
+const BASE_URL = "https://api.openweathermap.org/data/2.5/weather";
+
+const form = document.getElementById("weather-form");
+const cityInput = document.getElementById("city-input");
+const statusEl = document.getElementById("status");
+const resultEl = document.getElementById("weather-result");
+
+const cityNameEl = document.getElementById("city-name");
+const iconEl = document.getElementById("weather-icon");
+const tempEl = document.getElementById("temperature");
+const descEl = document.getElementById("description");
+const humidityEl = document.getElementById("humidity");
+const windEl = document.getElementById("wind");
+
+async function fetchWeather(city) {
+  const url = `${BASE_URL}?q=${encodeURIComponent(city)}&appid=${API_KEY}&units=metric`;
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error("City not found. Check the spelling and try again.");
+    }
+    throw new Error(`Request failed (${response.status}).`);
+  }
+
+  return response.json();
+}
+
+function renderWeather(data) {
+  cityNameEl.textContent = `${data.name}, ${data.sys.country}`;
+  tempEl.textContent = `${Math.round(data.main.temp)}°C`;
+  descEl.textContent = data.weather[0].description;
+  humidityEl.textContent = `${data.main.humidity}%`;
+  windEl.textContent = `${(data.wind.speed * 3.6).toFixed(1)} km/h`;
+
+  const iconCode = data.weather[0].icon;
+  iconEl.src = `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
+  iconEl.alt = data.weather[0].main;
+
+  resultEl.classList.remove("hidden");
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const city = cityInput.value.trim();
+  if (!city) return;
+
+  statusEl.textContent = "Loading...";
+  resultEl.classList.add("hidden");
+
+  try {
+    const data = await fetchWeather(city);
+    renderWeather(data);
+    statusEl.textContent = "";
+  } catch (error) {
+    statusEl.textContent = error.message;
+  }
+});
